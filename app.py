@@ -1,27 +1,64 @@
-import streamlit as st
-import numpy as np
+from flask import Flask, render_template, request
 import joblib
+import numpy as np
+import os
 
-# Load model and scaler
-model = joblib.load("model/wine_cultivar_model.pkl")
-scaler = joblib.load("model/scaler.pkl")
+app = Flask(__name__)
 
-st.title("🍷 Wine Cultivar Origin Prediction System")
+# --- LOADING MODEL & SCALER ---
+# Get the folder where app.py is running
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-st.write("Enter the wine's chemical properties:")
+# Define paths to Model folder (Capital M)
+MODEL_PATH = os.path.join(BASE_DIR, 'Model', 'wine_cultivar_model.pkl')
+SCALER_PATH = os.path.join(BASE_DIR, 'Model', 'scaler.pkl')
 
-# User inputs
-alcohol = st.number_input("Alcohol", 10.0, 15.0, 13.0)
-malic_acid = st.number_input("Malic Acid", 0.5, 6.0, 2.0)
-ash = st.number_input("Ash", 1.0, 3.5, 2.3)
-alcalinity = st.number_input("Alcalinity of Ash", 10.0, 30.0, 18.0)
-color_intensity = st.number_input("Color Intensity", 1.0, 13.0, 5.0)
-proline = st.number_input("Proline", 300, 1700, 750)
+# Load them safely
+try:
+    model = joblib.load(MODEL_PATH)
+    scaler = joblib.load(SCALER_PATH)
+    print(f"✅ Loaded model and scaler from {BASE_DIR}/Model/")
+except FileNotFoundError as e:
+    print(f"❌ Error loading files: {e}")
+    model = None
+    scaler = None
 
-# Predict
-if st.button("Predict Cultivar"):
-    input_data = np.array([[alcohol, malic_acid, ash, alcalinity, color_intensity, proline]])
-    input_scaled = scaler.transform(input_data)
-    prediction = model.predict(input_scaled)[0]
+# --- ROUTES ---
+@app.route('/')
+def home():
+    return render_template('index.html')
 
-    st.success(f"Predicted Wine Cultivar: **Cultivar {prediction + 1}**")
+@app.route('/predict', methods=['POST'])
+def predict():
+    if not model or not scaler:
+        return "Error: Model or Scaler not loaded. Check server logs.", 500
+
+    try:
+        # Get values from HTML form
+        # We expect 6 inputs based on your previous code
+        features = [
+            float(request.form['alcohol']),
+            float(request.form['malic_acid']),
+            float(request.form['ash']),
+            float(request.form['alcalinity']),
+            float(request.form['color_intensity']),
+            float(request.form['proline'])
+        ]
+
+        # Convert to numpy array and scale
+        final_features = np.array([features])
+        input_scaled = scaler.transform(final_features)
+
+        # Predict
+        prediction = model.predict(input_scaled)[0]
+        
+        # Format result (Adding 1 as per your original logic: Cultivar 1, 2, 3)
+        result_text = f"Cultivar {prediction + 1}"
+
+        return render_template('index.html', prediction_text=f'Predicted Wine Origin: {result_text}')
+
+    except Exception as e:
+        return f"Prediction Error: {str(e)}", 400
+
+if __name__ == "__main__":
+    app.run(debug=True)
